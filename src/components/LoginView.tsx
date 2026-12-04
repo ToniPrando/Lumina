@@ -1,27 +1,101 @@
 import { useState } from 'react';
-import { signInWithPopup } from 'firebase/auth';
-import { Camera, FileSpreadsheet, School as SchoolIcon, Wallet } from 'lucide-react';
+import { signInWithPopup, signInWithRedirect } from 'firebase/auth';
+import { Camera, Check, Copy, FileSpreadsheet, School as SchoolIcon, Wallet } from 'lucide-react';
 import { auth, googleProvider } from '../lib/firebase';
 
-export function LoginView() {
+interface LoginViewProps {
+  initialError?: string;
+}
+
+function getAuthErrorCode(err: unknown): string {
+  if (err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string') {
+    return (err as { code: string }).code;
+  }
+  const msg = err instanceof Error ? err.message : '';
+  const match = msg.match(/auth\/[a-z0-9-]+/i);
+  return match ? match[0].toLowerCase() : '';
+}
+
+export function LoginView({ initialError = '' }: LoginViewProps) {
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(initialError);
+  const [errorCode, setErrorCode] = useState('');
+  const [copiedDomain, setCopiedDomain] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
+
+  const currentHostname =
+    typeof window !== 'undefined' ? window.location.hostname : '';
+  const activeError = error || initialError;
+  const isUnauthorizedDomain = errorCode === 'auth/unauthorized-domain';
+  const isPopupBlocked = errorCode === 'auth/popup-blocked';
 
   async function handleGoogleLogin() {
     setLoading(true);
     setError('');
+    setErrorCode('');
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Erro ao entrar com Google.';
-      if (msg.includes('popup-closed-by-user')) {
+      const code = getAuthErrorCode(err);
+      console.error('Erro no login Google:', code || err);
+      setErrorCode(code);
+
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         setError('A janela de login foi fechada antes da conclusão.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setError(
+          `O domínio "${currentHostname}" ainda não está autorizado no Firebase Authentication. Adicione-o em Domínios autorizados no Console do Firebase.`
+        );
+      } else if (code === 'auth/popup-blocked') {
+        setError(
+          'O navegador bloqueou a janela pop-up de login. Libere os pop-ups para este site ou use o botão de redirecionamento abaixo.'
+        );
+      } else if (code === 'auth/operation-not-allowed') {
+        setError(
+          'O login com Google não está ativado no Firebase Authentication deste projeto.'
+        );
+      } else if (code === 'auth/network-request-failed') {
+        setError(
+          'Falha de conexão com o servidor de autenticação do Google. Verifique sua internet e tente novamente.'
+        );
       } else {
-        setError('Não foi possível autenticar. Tente novamente.');
+        setError(
+          code
+            ? `Não foi possível autenticar (${code}). Tente novamente.`
+            : 'Não foi possível autenticar. Tente novamente.'
+        );
       }
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleRedirectLogin() {
+    setLoading(true);
+    setError('');
+    setErrorCode('');
+    try {
+      await signInWithRedirect(auth, googleProvider);
+    } catch (err) {
+      const code = getAuthErrorCode(err);
+      setErrorCode(code);
+      setError(
+        code
+          ? `Não foi possível iniciar o redirecionamento (${code}).`
+          : 'Não foi possível iniciar o login por redirecionamento.'
+      );
+      setLoading(false);
+    }
+  }
+
+  async function handleCopyDomain() {
+    if (!currentHostname) return;
+    try {
+      await navigator.clipboard.writeText(currentHostname);
+      setCopiedDomain(true);
+      setTimeout(() => setCopiedDomain(false), 2500);
+    } catch {
+      // Clipboard may be unavailable in restricted contexts
     }
   }
 
@@ -78,7 +152,7 @@ export function LoginView() {
               <Camera className="w-4 h-4 text-blue-800 mt-1 shrink-0" />
               <p className="text-sm text-slate-700">
                 <strong className="font-semibold text-slate-900">Fotos e pagamentos:</strong>{' '}
-                marcação rápida de foto tirada, escolha entre foto individual ou kit e status pago/pendente.
+                marcação rápida de foto tirada, escolha entre foto individual ou kit e status pago/não pago.
               </p>
             </div>
             <div className="flex items-start gap-3">
@@ -97,9 +171,43 @@ export function LoginView() {
             </div>
           </div>
 
-          {error && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
-              {error}
+          {activeError && (
+            <div className="p-3.5 bg-red-50 border border-red-200 rounded-lg text-sm text-red-800 space-y-2.5">
+              <p>{activeError}</p>
+              {isUnauthorizedDomain && currentHostname && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <code className="px-2 py-1 text-xs font-mono bg-white border border-red-200 rounded text-slate-900 select-all">
+                    {currentHostname}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyDomain()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-red-900 bg-white border border-red-200 hover:bg-red-100 rounded cursor-pointer"
+                  >
+                    {copiedDomain ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-700" />
+                        <span>Copiado</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copiar domínio</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+              {isPopupBlocked && (
+                <button
+                  type="button"
+                  onClick={() => void handleRedirectLogin()}
+                  disabled={loading}
+                  className="inline-flex items-center px-3 py-1.5 text-xs font-semibold text-red-900 bg-white border border-red-300 hover:bg-red-100 rounded-md cursor-pointer"
+                >
+                  Entrar por redirecionamento
+                </button>
+              )}
             </div>
           )}
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
+import { getRedirectResult, onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import {
   collection,
   doc,
@@ -36,6 +36,7 @@ import { SettingsView } from './components/SettingsView';
 function MainApp() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [redirectAuthError, setRedirectAuthError] = useState('');
 
   const [activeView, setActiveView] = useState<ActiveView>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -53,10 +54,25 @@ function MainApp() {
   const [newTxSignal, setNewTxSignal] = useState(0);
 
   useEffect(() => {
+    void getRedirectResult(auth).catch((err: unknown) => {
+      const code =
+        err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string'
+          ? (err as { code: string }).code
+          : '';
+      console.error('Erro no retorno do redirecionamento Google:', code || err);
+      setRedirectAuthError(
+        code
+          ? `Não foi possível concluir o login (${code}).`
+          : 'Não foi possível concluir o login por redirecionamento.'
+      );
+    });
+
     const unsub = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
-      if (!nextUser) {
+      if (nextUser) {
+        setRedirectAuthError('');
+      } else {
         setProfile(null);
         setSchools([]);
         setClassrooms([]);
@@ -152,7 +168,7 @@ function MainApp() {
   }
 
   if (!user) {
-    return <LoginView />;
+    return <LoginView initialError={redirectAuthError} />;
   }
 
   const studioName =
