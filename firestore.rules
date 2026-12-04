@@ -1,0 +1,293 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(ownerId) {
+      return isVerifiedUser() && ownerId == request.auth.uid;
+    }
+
+    function isValidDateString(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidOptionalDateString(val) {
+      return val is string && (val.size() == 0 || (val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')));
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidStudioProfile(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'studioName', 'defaultIndividualPrice', 'defaultKitPrice', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'studioName', 'defaultIndividualPrice', 'defaultKitPrice', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId == userId
+        && data.studioName is string && data.studioName.size() >= 1 && data.studioName.size() <= 120
+        && data.defaultIndividualPrice is number && data.defaultIndividualPrice >= 0 && data.defaultIndividualPrice <= 100000
+        && data.defaultKitPrice is number && data.defaultKitPrice >= 0 && data.defaultKitPrice <= 100000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSchool(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'city', 'contactName', 'contactPhone',
+          'individualPrice', 'kitPrice', 'sessionDate', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'city', 'contactName', 'contactPhone',
+          'individualPrice', 'kitPrice', 'sessionDate', 'schoolSharePercent', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.city is string && data.city.size() <= 100
+        && data.contactName is string && data.contactName.size() <= 100
+        && data.contactPhone is string && data.contactPhone.size() <= 40
+        && data.individualPrice is number && data.individualPrice >= 0 && data.individualPrice <= 100000
+        && data.kitPrice is number && data.kitPrice >= 0 && data.kitPrice <= 100000
+        && isValidOptionalDateString(data.sessionDate)
+        && (!('schoolSharePercent' in data) || (data.schoolSharePercent is number && data.schoolSharePercent >= 0 && data.schoolSharePercent <= 100))
+        && data.notes is string && data.notes.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClassroom(data) {
+      return data.keys().hasAll([
+          'ownerId', 'schoolId', 'name', 'period', 'teacherName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'schoolId', 'name', 'period', 'teacherName', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && isValidId(data.schoolId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.period in ['Manhã', 'Tarde', 'Integral', 'Noite']
+        && data.teacherName is string && data.teacherName.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll([
+          'ownerId', 'schoolId', 'classroomId', 'name', 'guardianName', 'guardianPhone',
+          'photoTaken', 'packageType', 'paymentStatus', 'amount', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'schoolId', 'classroomId', 'name', 'guardianName', 'guardianPhone',
+          'photoTaken', 'packageType', 'paymentStatus', 'amount', 'referenceCode', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && isValidId(data.schoolId)
+        && isValidId(data.classroomId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.guardianName is string && data.guardianName.size() <= 120
+        && data.guardianPhone is string && data.guardianPhone.size() <= 40
+        && data.photoTaken is bool
+        && data.packageType in ['none', 'individual', 'kit']
+        && data.paymentStatus in ['pending', 'paid']
+        && data.amount is number && data.amount >= 0 && data.amount <= 100000
+        && (!('referenceCode' in data) || (data.referenceCode is string && data.referenceCode.size() <= 5 && data.referenceCode.matches('^[A-Za-z0-9]{0,5}$')))
+        && data.notes is string && data.notes.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+          'ownerId', 'type', 'description', 'category', 'amount', 'date',
+          'schoolId', 'paymentMethod', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'type', 'description', 'category', 'amount', 'date',
+          'schoolId', 'paymentMethod', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.type in ['income', 'expense']
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 160
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.amount is number && data.amount > 0 && data.amount <= 1000000
+        && isValidDateString(data.date)
+        && data.schoolId is string && (data.schoolId.size() == 0 || isValidId(data.schoolId))
+        && data.paymentMethod in ['Pix', 'Dinheiro', 'Cartão', 'Transferência', 'Boleto']
+        && data.notes is string && data.notes.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidStudioProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidStudioProfile(incoming(), userId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'studioName', 'defaultIndividualPrice', 'defaultKitPrice', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    match /schools/{schoolId} {
+      allow get: if isValidId(schoolId) && isOwner(existing().ownerId);
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(schoolId)
+        && isValidSchool(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(schoolId)
+        && isValidSchool(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update school percentage share directly from Finance
+          incoming().diff(existing()).affectedKeys().hasOnly(['schoolSharePercent', 'updatedAt']) ||
+          // Action: Full school edit
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'city', 'contactName', 'contactPhone',
+            'individualPrice', 'kitPrice', 'sessionDate', 'schoolSharePercent', 'notes', 'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(schoolId) && isOwner(existing().ownerId);
+    }
+
+    match /classrooms/{classroomId} {
+      allow get: if isValidId(classroomId) && isOwner(existing().ownerId);
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(classroomId)
+        && isValidClassroom(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/schools/$(incoming().schoolId))
+        && get(/databases/$(database)/documents/schools/$(incoming().schoolId)).data.ownerId == request.auth.uid;
+      allow update: if isVerifiedUser()
+        && isValidId(classroomId)
+        && isValidClassroom(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().schoolId == existing().schoolId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'period', 'teacherName', 'updatedAt'
+        ]);
+      allow delete: if isValidId(classroomId) && isOwner(existing().ownerId);
+    }
+
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && isOwner(existing().ownerId);
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(studentId)
+        && isValidStudent(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/schools/$(incoming().schoolId))
+        && get(/databases/$(database)/documents/schools/$(incoming().schoolId)).data.ownerId == request.auth.uid
+        && exists(/databases/$(database)/documents/classrooms/$(incoming().classroomId))
+        && get(/databases/$(database)/documents/classrooms/$(incoming().classroomId)).data.ownerId == request.auth.uid
+        && get(/databases/$(database)/documents/classrooms/$(incoming().classroomId)).data.schoolId == incoming().schoolId;
+      allow update: if isVerifiedUser()
+        && isValidId(studentId)
+        && isValidStudent(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().schoolId == existing().schoolId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Toggle photo taken status
+          incoming().diff(existing()).affectedKeys().hasOnly(['photoTaken', 'updatedAt']) ||
+          // Action: Update package selection or payment status
+          incoming().diff(existing()).affectedKeys().hasOnly(['packageType', 'paymentStatus', 'amount', 'updatedAt']) ||
+          // Action: Update reference code inline
+          incoming().diff(existing()).affectedKeys().hasOnly(['referenceCode', 'updatedAt']) ||
+          // Action: Edit full student details (including moving classroom within same school)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'classroomId', 'name', 'guardianName', 'guardianPhone',
+              'photoTaken', 'packageType', 'paymentStatus', 'amount', 'referenceCode', 'notes', 'updatedAt'
+            ])
+            && exists(/databases/$(database)/documents/classrooms/$(incoming().classroomId))
+            && get(/databases/$(database)/documents/classrooms/$(incoming().classroomId)).data.ownerId == request.auth.uid
+            && get(/databases/$(database)/documents/classrooms/$(incoming().classroomId)).data.schoolId == existing().schoolId
+          )
+        );
+      allow delete: if isValidId(studentId) && isOwner(existing().ownerId);
+    }
+
+    match /transactions/{transactionId} {
+      allow get: if isValidId(transactionId) && isOwner(existing().ownerId);
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(transactionId)
+        && isValidTransaction(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          incoming().schoolId.size() == 0 || (
+            exists(/databases/$(database)/documents/schools/$(incoming().schoolId))
+            && get(/databases/$(database)/documents/schools/$(incoming().schoolId)).data.ownerId == request.auth.uid
+          )
+        );
+      allow update: if isVerifiedUser()
+        && isValidId(transactionId)
+        && isValidTransaction(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'type', 'description', 'category', 'amount', 'date', 'schoolId', 'paymentMethod', 'notes', 'updatedAt'
+        ])
+        && (
+          incoming().schoolId.size() == 0 || (
+            exists(/databases/$(database)/documents/schools/$(incoming().schoolId))
+            && get(/databases/$(database)/documents/schools/$(incoming().schoolId)).data.ownerId == request.auth.uid
+          )
+        );
+      allow delete: if isValidId(transactionId) && isOwner(existing().ownerId);
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "FotoEscolar — Gestão de Fotografia Escolar",
+  "description": "Aplicativo para fotógrafos escolares gerenciarem escolas, salas de aula, alunos, pacotes de fotos, pagamentos e finanças com exportação em Excel e PDF.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

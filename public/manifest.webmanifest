@@ -1,0 +1,16 @@
+{
+  "name": "LUMINA — Gestão de Fotografia Escolar",
+  "short_name": "LUMINA",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#1e3a8a",
+  "icons": [
+    {
+      "src": "/assets/aistudio/Emblema_Colorido_de_Abertura_Fotogr_fica_a372dcbd.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

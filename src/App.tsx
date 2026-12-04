@@ -1,0 +1,415 @@
+import { useEffect, useState } from 'react';
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
+import {
+  collection,
+  doc,
+  onSnapshot,
+  query,
+  where,
+} from 'firebase/firestore';
+import {
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Plus,
+  School as SchoolIcon,
+  Settings,
+  Wallet,
+  X,
+} from 'lucide-react';
+import { auth, db, handleFirestoreError, OperationType } from './lib/firebase';
+import type {
+  ActiveView,
+  Classroom,
+  School,
+  Student,
+  StudioProfile,
+  Transaction,
+} from './types';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { LoginView } from './components/LoginView';
+import { OverviewView } from './components/OverviewView';
+import { SchoolsWorkspace } from './components/SchoolsWorkspace';
+import { FinanceWorkspace } from './components/FinanceWorkspace';
+import { SettingsView } from './components/SettingsView';
+
+function MainApp() {
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+
+  const [activeView, setActiveView] = useState<ActiveView>('overview');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Data state
+  const [profile, setProfile] = useState<StudioProfile | null>(null);
+  const [schools, setSchools] = useState<School[]>([]);
+  const [classrooms, setClassrooms] = useState<Classroom[]>([]);
+  const [students, setStudents] = useState<Student[]>([]);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [dataLoading, setDataLoading] = useState(true);
+
+  const [selectedSchoolId, setSelectedSchoolId] = useState('');
+  const [createSchoolSignal, setCreateSchoolSignal] = useState(0);
+  const [newTxSignal, setNewTxSignal] = useState(0);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (nextUser) => {
+      setUser(nextUser);
+      setAuthReady(true);
+      if (!nextUser) {
+        setProfile(null);
+        setSchools([]);
+        setClassrooms([]);
+        setStudents([]);
+        setTransactions([]);
+        setDataLoading(false);
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    if (!authReady || !user) return;
+    setDataLoading(true);
+    let pendingLoads = 4;
+    const markLoaded = () => {
+      pendingLoads -= 1;
+      if (pendingLoads <= 0) setDataLoading(false);
+    };
+
+    const unsubProfile = onSnapshot(
+      doc(db, 'users', user.uid),
+      (snap) => {
+        if (snap.exists()) {
+          setProfile({ id: snap.id, ...(snap.data() as Omit<StudioProfile, 'id'>) });
+        } else {
+          setProfile(null);
+        }
+      },
+      (err) => handleFirestoreError(err, OperationType.GET, `users/${user.uid}`)
+    );
+
+    const unsubSchools = onSnapshot(
+      query(collection(db, 'schools'), where('ownerId', '==', user.uid)),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<School, 'id'>) }))
+          .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+        setSchools(list);
+        markLoaded();
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'schools')
+    );
+
+    const unsubClassrooms = onSnapshot(
+      query(collection(db, 'classrooms'), where('ownerId', '==', user.uid)),
+      (snap) => {
+        setClassrooms(
+          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Classroom, 'id'>) }))
+        );
+        markLoaded();
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'classrooms')
+    );
+
+    const unsubStudents = onSnapshot(
+      query(collection(db, 'students'), where('ownerId', '==', user.uid)),
+      (snap) => {
+        setStudents(
+          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Student, 'id'>) }))
+        );
+        markLoaded();
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'students')
+    );
+
+    const unsubTransactions = onSnapshot(
+      query(collection(db, 'transactions'), where('ownerId', '==', user.uid)),
+      (snap) => {
+        setTransactions(
+          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Transaction, 'id'>) }))
+        );
+        markLoaded();
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'transactions')
+    );
+
+    return () => {
+      unsubProfile();
+      unsubSchools();
+      unsubClassrooms();
+      unsubStudents();
+      unsubTransactions();
+    };
+  }, [authReady, user]);
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <div className="text-sm text-slate-500">Carregando estúdio...</div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginView />;
+  }
+
+  const studioName =
+    profile?.studioName && profile.studioName !== 'FotoEscolar'
+      ? profile.studioName
+      : 'LUMINA';
+  const activeSchool = schools.find((s) => s.id === selectedSchoolId) ?? schools[0];
+
+  const breadcrumb =
+    activeView === 'overview'
+      ? 'Visão Geral'
+      : activeView === 'schools'
+      ? activeSchool
+        ? `Escolas e Alunos / ${activeSchool.name}`
+        : 'Escolas e Alunos'
+      : activeView === 'finance'
+      ? 'Finanças / Receitas e Despesas'
+      : 'Configurações do Estúdio';
+
+  const navItems: { id: ActiveView; label: string; icon: typeof LayoutDashboard }[] = [
+    { id: 'overview', label: 'Visão Geral', icon: LayoutDashboard },
+    { id: 'schools', label: 'Escolas e Alunos', icon: SchoolIcon },
+    { id: 'finance', label: 'Finanças', icon: Wallet },
+    { id: 'settings', label: 'Configurações', icon: Settings },
+  ];
+
+  function handlePrimaryTopAction() {
+    if (activeView === 'finance') {
+      setNewTxSignal((n) => n + 1);
+    } else {
+      setActiveView('schools');
+      setCreateSchoolSignal((n) => n + 1);
+    }
+  }
+
+  const primaryButtonLabel =
+    activeView === 'finance' ? 'Novo Lançamento' : 'Nova Escola';
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-white border-r border-slate-200">
+        <div className="px-5 py-4 border-b border-slate-200 flex items-center gap-3">
+          <img
+            src="/assets/aistudio/Emblema_Colorido_de_Abertura_Fotogr_fica_a372dcbd.png"
+            alt="Ícone LUMINA"
+            referrerPolicy="no-referrer"
+            className="w-10 h-10 object-contain shrink-0"
+          />
+          <div className="min-w-0">
+            <span className="font-display text-base font-bold tracking-tight text-slate-900 block truncate">
+              {studioName}
+            </span>
+            <span className="text-[11px] font-medium text-slate-500 block truncate">
+              Painel Administrativo
+            </span>
+          </div>
+        </div>
+
+        <nav className="flex-1 p-3 space-y-1" aria-label="Navegação principal">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeView === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveView(item.id)}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                  isActive
+                    ? 'bg-blue-50 text-blue-900'
+                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                }`}
+              >
+                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-blue-800' : 'text-slate-400'}`} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="p-4 border-t border-slate-200 space-y-3">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-slate-900 truncate">
+              {user.displayName || 'Fotógrafo'}
+            </p>
+            <p className="text-xs text-slate-500 truncate">{user.email}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => signOut(auth)}
+            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Sair da conta</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Mobile Sidebar Drawer */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-50 lg:hidden bg-slate-950/50"
+          onClick={() => setMobileMenuOpen(false)}
+        >
+          <aside
+            className="w-64 h-full bg-white border-r border-slate-200 flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img
+                  src="/assets/aistudio/Emblema_Colorido_de_Abertura_Fotogr_fica_a372dcbd.png"
+                  alt="Ícone LUMINA"
+                  referrerPolicy="no-referrer"
+                  className="w-9 h-9 object-contain shrink-0"
+                />
+                <div className="min-w-0">
+                  <span className="font-display text-sm font-bold tracking-tight text-slate-900 block truncate">
+                    {studioName}
+                  </span>
+                  <span className="text-[11px] font-medium text-slate-500 block truncate">
+                    Painel Administrativo
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Fechar menu"
+                className="p-1.5 text-slate-500 hover:text-slate-900"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <nav className="flex-1 p-3 space-y-1">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeView === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveView(item.id);
+                      setMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg ${
+                      isActive ? 'bg-blue-50 text-blue-900' : 'text-slate-600'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+            <div className="p-4 border-t border-slate-200 space-y-3">
+              <p className="text-xs text-slate-600 truncate">{user.email}</p>
+              <button
+                type="button"
+                onClick={() => signOut(auth)}
+                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Sair</span>
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Top Bar Contract: Breadcrumb on left, 1 primary action on right */}
+        <header className="bg-white border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Abrir menu"
+              className="lg:hidden p-2 -ml-2 text-slate-600 hover:text-slate-900 rounded-lg"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <h1 className="font-display text-sm sm:text-base font-semibold text-slate-900 truncate">
+              {breadcrumb}
+            </h1>
+          </div>
+
+          {activeView !== 'settings' && (
+            <button
+              type="button"
+              onClick={handlePrimaryTopAction}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-800 hover:bg-blue-900 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{primaryButtonLabel}</span>
+            </button>
+          )}
+        </header>
+
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto">
+          {activeView === 'overview' && (
+            <OverviewView
+              studioName={studioName}
+              schools={schools}
+              classrooms={classrooms}
+              students={students}
+              transactions={transactions}
+              loading={dataLoading}
+              onNavigate={setActiveView}
+              onSelectSchool={setSelectedSchoolId}
+              onOpenNewSchool={() => {
+                setActiveView('schools');
+                setCreateSchoolSignal((n) => n + 1);
+              }}
+            />
+          )}
+
+          {activeView === 'schools' && (
+            <SchoolsWorkspace
+              uid={user.uid}
+              profile={profile}
+              schools={schools}
+              classrooms={classrooms}
+              students={students}
+              selectedSchoolId={selectedSchoolId}
+              onSelectSchool={setSelectedSchoolId}
+              externalCreateSchoolSignal={createSchoolSignal}
+            />
+          )}
+
+          {activeView === 'finance' && (
+            <FinanceWorkspace
+              uid={user.uid}
+              profile={profile}
+              schools={schools}
+              students={students}
+              transactions={transactions}
+              externalNewTransactionSignal={newTxSignal}
+            />
+          )}
+
+          {activeView === 'settings' && (
+            <SettingsView uid={user.uid} profile={profile} />
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <MainApp />
+    </ErrorBoundary>
+  );
+}
