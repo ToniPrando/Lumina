@@ -250,6 +250,18 @@ export function LoginView({ initialError = '' }: LoginViewProps) {
           </div>
         </div>
       </main>
+
+      <footer className="py-4 px-6 border-t border-slate-200 bg-white text-center text-xs text-slate-500">
+        Criado Por{' '}
+        <a
+          href="https://toniaepprojetos.com/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-semibold text-blue-800 hover:text-blue-900 underline underline-offset-4 transition-colors"
+        >
+          TonIAep
+        </a>
+      </footer>
     </div>
   );
 }
