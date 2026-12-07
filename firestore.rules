@@ -31,6 +31,15 @@ service cloud.firestore {
       return isVerifiedUser() && ownerId == request.auth.uid;
     }
 
+    function isAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email == 'antonioestefanoprando@gmail.com';
+    }
+
+    function isValidAccessCodeId(code) {
+      return code is string && code.size() >= 6 && code.size() <= 24 && code.matches('^[A-Z0-9\\-]+$');
+    }
+
     function isValidDateString(val) {
       return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
     }
@@ -45,12 +54,47 @@ service cloud.firestore {
           'ownerId', 'studioName', 'defaultIndividualPrice', 'defaultKitPrice', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'ownerId', 'studioName', 'defaultIndividualPrice', 'defaultKitPrice', 'createdAt', 'updatedAt'
+          'ownerId', 'studioName', 'defaultIndividualPrice', 'defaultKitPrice',
+          'email', 'displayName', 'photoURL',
+          'accessGranted', 'accessStatus', 'accessCodeUsed',
+          'lastLoginAt', 'activatedAt', 'createdAt', 'updatedAt'
         ])
-        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId == userId
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == userId
         && data.studioName is string && data.studioName.size() >= 1 && data.studioName.size() <= 120
         && data.defaultIndividualPrice is number && data.defaultIndividualPrice >= 0 && data.defaultIndividualPrice <= 100000
         && data.defaultKitPrice is number && data.defaultKitPrice >= 0 && data.defaultKitPrice <= 100000
+        && (!('email' in data) || (data.email is string && data.email.size() <= 160))
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && (!('accessGranted' in data) || data.accessGranted is bool)
+        && (!('accessStatus' in data) || data.accessStatus in ['active', 'pending', 'blocked'])
+        && (!('accessCodeUsed' in data) || (data.accessCodeUsed is string && data.accessCodeUsed.size() <= 24 && data.accessCodeUsed.matches('^(|ADMIN|[A-Z0-9\\-]+)$')))
+        && (!('lastLoginAt' in data) || data.lastLoginAt is timestamp)
+        && (!('activatedAt' in data) || data.activatedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAccessCode(data, codeId) {
+      return data.keys().hasAll([
+          'code', 'label', 'status', 'createdByUid', 'createdByEmail',
+          'usedByUid', 'usedByEmail', 'usedByName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'label', 'status', 'createdByUid', 'createdByEmail',
+          'usedByUid', 'usedByEmail', 'usedByName', 'expiresAt', 'usedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidAccessCodeId(data.code) && data.code == codeId
+        && data.label is string && data.label.size() <= 100
+        && data.status in ['active', 'used', 'revoked']
+        && isValidId(data.createdByUid)
+        && data.createdByEmail is string && data.createdByEmail.size() >= 3 && data.createdByEmail.size() <= 160
+        && data.usedByUid is string && data.usedByUid.size() <= 128
+        && data.usedByEmail is string && data.usedByEmail.size() <= 160
+        && data.usedByName is string && data.usedByName.size() <= 120
+        && (!('expiresAt' in data) || data.expiresAt is timestamp)
+        && (!('usedAt' in data) || data.usedAt is timestamp)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -143,25 +187,151 @@ service cloud.firestore {
 
     // --- Collection Rules ---
     match /users/{userId} {
-      allow get: if isValidId(userId) && isOwner(userId);
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
       allow create: if isVerifiedUser()
         && isValidId(userId)
         && userId == request.auth.uid
         && isValidStudioProfile(incoming(), userId)
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (
+          // Admin registering own profile
+          (
+            isAdmin()
+            && (!('accessGranted' in incoming()) || incoming().accessGranted == true)
+            && (!('accessStatus' in incoming()) || incoming().accessStatus == 'active')
+          ) ||
+          // New user registering as pending (awaiting access code)
+          (
+            incoming().accessGranted == false
+            && incoming().accessStatus == 'pending'
+            && (!('accessCodeUsed' in incoming()) || incoming().accessCodeUsed == '')
+          ) ||
+          // New user creating profile atomically while redeeming an active access code
+          (
+            incoming().accessGranted == true
+            && incoming().accessStatus == 'active'
+            && 'accessCodeUsed' in incoming()
+            && isValidAccessCodeId(incoming().accessCodeUsed)
+            && exists(/databases/$(database)/documents/accessCodes/$(incoming().accessCodeUsed))
+            && get(/databases/$(database)/documents/accessCodes/$(incoming().accessCodeUsed)).data.status == 'active'
+            && getAfter(/databases/$(database)/documents/accessCodes/$(incoming().accessCodeUsed)).data.status == 'used'
+            && getAfter(/databases/$(database)/documents/accessCodes/$(incoming().accessCodeUsed)).data.usedByUid == request.auth.uid
+          )
+        );
       allow update: if isVerifiedUser()
         && isValidId(userId)
-        && userId == request.auth.uid
         && isValidStudioProfile(incoming(), userId)
-        && existing().ownerId == request.auth.uid
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'studioName', 'defaultIndividualPrice', 'defaultKitPrice', 'updatedAt'
-        ]);
-      allow delete: if isValidId(userId) && isOwner(userId);
+        && (
+          // Tier 1: Admin managing any user's access status or own profile
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'studioName', 'defaultIndividualPrice', 'defaultKitPrice',
+              'email', 'displayName', 'photoURL',
+              'accessGranted', 'accessStatus', 'accessCodeUsed',
+              'lastLoginAt', 'activatedAt', 'updatedAt'
+            ])
+          ) ||
+          // Tier 2a: Owner updating studio settings or login metadata (cannot escalate access)
+          (
+            userId == request.auth.uid
+            && existing().ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'studioName', 'defaultIndividualPrice', 'defaultKitPrice',
+              'email', 'displayName', 'photoURL', 'lastLoginAt', 'updatedAt'
+            ])
+          ) ||
+          // Tier 2b: Owner activating account atomically with a valid active access code
+          (
+            userId == request.auth.uid
+            && existing().ownerId == request.auth.uid
+            && (!('accessStatus' in existing()) || existing().accessStatus != 'blocked')
+            && incoming().accessGranted == true
+            && incoming().accessStatus == 'active'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'accessGranted', 'accessStatus', 'accessCodeUsed',
+              'email', 'displayName', 'photoURL', 'lastLoginAt', 'activatedAt', 'updatedAt'
+            ])
+            && 'accessCodeUsed' in incoming()
+            && isValidAccessCodeId(incoming().accessCodeUsed)
+            && exists(/databases/$(database)/documents/accessCodes/$(incoming().accessCodeUsed))
+            && get(/databases/$(database)/documents/accessCodes/$(incoming().accessCodeUsed)).data.status == 'active'
+            && getAfter(/databases/$(database)/documents/accessCodes/$(incoming().accessCodeUsed)).data.status == 'used'
+            && getAfter(/databases/$(database)/documents/accessCodes/$(incoming().accessCodeUsed)).data.usedByUid == request.auth.uid
+          )
+        );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    match /accessCodes/{codeId} {
+      // Non-admins may only look up a specific unused active code by its exact ID (never list/scrape codes or read used/PII records)
+      allow get: if isValidAccessCodeId(codeId)
+        && (
+          isAdmin()
+          || (
+            isVerifiedUser()
+            && existing().status == 'active'
+            && existing().usedByUid == ''
+            && !('usedAt' in existing())
+          )
+        );
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidAccessCodeId(codeId)
+        && isValidAccessCode(incoming(), codeId)
+        && incoming().status == 'active'
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdByEmail == request.auth.token.email
+        && incoming().usedByUid == ''
+        && incoming().usedByEmail == ''
+        && incoming().usedByName == ''
+        && !('usedAt' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidAccessCodeId(codeId)
+        && isValidAccessCode(incoming(), codeId)
+        && incoming().code == existing().code
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdByEmail == existing().createdByEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Admin revoking an active code or updating label (used codes cannot be reactivated)
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'label', 'updatedAt'])
+            && (
+              incoming().status == existing().status
+              || (existing().status == 'active' && incoming().status == 'revoked')
+            )
+          ) ||
+          // Action: User atomically redeeming an active, unexpired, single-use code
+          (
+            existing().status == 'active'
+            && existing().usedByUid == ''
+            && existing().usedByEmail == ''
+            && !('usedAt' in existing())
+            && (!('expiresAt' in existing()) || existing().expiresAt > request.time)
+            && incoming().status == 'used'
+            && incoming().label == existing().label
+            && incoming().usedByUid == request.auth.uid
+            && incoming().usedByEmail == request.auth.token.email
+            && incoming().usedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'usedByUid', 'usedByEmail', 'usedByName', 'usedAt', 'updatedAt'
+            ])
+            && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+            && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.accessGranted == true
+            && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.accessCodeUsed == codeId
+          )
+        );
+      allow delete: if isAdmin() && isValidAccessCodeId(codeId);
     }
 
     match /schools/{schoolId} {

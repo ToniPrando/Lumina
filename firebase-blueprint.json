@@ -22,6 +22,38 @@
         "defaultKitPrice": {
           "type": "number"
         },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "accessGranted": {
+          "type": "boolean"
+        },
+        "accessStatus": {
+          "type": "string",
+          "enum": ["active", "pending", "blocked"]
+        },
+        "accessCodeUsed": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^(|ADMIN|[A-Z0-9\\-]+)$"
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "activatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -285,12 +317,88 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AccessCode": {
+      "title": "AccessCode",
+      "description": "Código de acesso gerado pelo administrador para liberar novos usuários no sistema.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "used", "revoked"]
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdByEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "usedByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "usedByEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "usedByName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "usedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "code",
+        "label",
+        "status",
+        "createdByUid",
+        "createdByEmail",
+        "usedByUid",
+        "usedByEmail",
+        "usedByName",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/StudioProfile" },
-      "description": "Configurações de preço padrão e nome do estúdio do fotógrafo."
+      "description": "Configurações, metadados de monitoramento e status de acesso de cada usuário."
+    },
+    "/accessCodes/{codeId}": {
+      "schema": { "$ref": "#/entities/AccessCode" },
+      "description": "Códigos de acesso gerados pelo administrador para novos usuários."
     },
     "/schools/{schoolId}": {
       "schema": { "$ref": "#/entities/School" },

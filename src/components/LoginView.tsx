@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { signInWithPopup, signInWithRedirect } from 'firebase/auth';
-import { Camera, Check, Copy, FileSpreadsheet, School as SchoolIcon, Wallet } from 'lucide-react';
+import { Camera, Check, Copy, FileSpreadsheet, Lock, School as SchoolIcon, Wallet } from 'lucide-react';
 import { auth, googleProvider } from '../lib/firebase';
 
 interface LoginViewProps {
   initialError?: string;
+  onOpenAdmin?: () => void;
 }
 
 function getAuthErrorCode(err: unknown): string {
@@ -16,7 +17,7 @@ function getAuthErrorCode(err: unknown): string {
   return match ? match[0].toLowerCase() : '';
 }
 
-export function LoginView({ initialError = '' }: LoginViewProps) {
+export function LoginView({ initialError = '', onOpenAdmin }: LoginViewProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(initialError);
   const [errorCode, setErrorCode] = useState('');
@@ -114,14 +115,27 @@ export function LoginView({ initialError = '' }: LoginViewProps) {
           <span className="whitespace-nowrap shrink-0">Fluxo Financeiro</span>
           <span className="whitespace-nowrap shrink-0">Excel e PDF</span>
         </div>
-        <button
-          type="button"
-          onClick={handleGoogleLogin}
-          disabled={loading}
-          className="px-4 py-2 text-xs font-medium text-white bg-blue-800 hover:bg-blue-900 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          {loading ? 'Entrando...' : 'Entrar com Google'}
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {onOpenAdmin && (
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              title="Área Administrativa"
+              aria-label="Área Administrativa"
+              className="inline-flex items-center justify-center p-2 text-slate-600 hover:text-blue-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors cursor-pointer"
+            >
+              <Lock className="w-4 h-4" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleGoogleLogin}
+            disabled={loading}
+            className="px-4 py-2 text-xs font-medium text-white bg-blue-800 hover:bg-blue-900 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {loading ? 'Entrando...' : 'Entrar com Google'}
+          </button>
+        </div>
       </header>
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-6 lg:px-10 py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
@@ -212,14 +226,27 @@ export function LoginView({ initialError = '' }: LoginViewProps) {
           )}
 
           <div className="pt-2">
-            <button
-              type="button"
-              onClick={handleGoogleLogin}
-              disabled={loading}
-              className="inline-flex items-center justify-center gap-3 px-6 py-3 text-sm font-semibold text-white bg-blue-800 hover:bg-blue-900 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
-            >
-              <span>{loading ? 'Conectando...' : 'Acessar com conta Google'}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleGoogleLogin}
+                disabled={loading}
+                className="inline-flex items-center justify-center gap-3 px-6 py-3 text-sm font-semibold text-white bg-blue-800 hover:bg-blue-900 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+              >
+                <span>{loading ? 'Conectando...' : 'Acessar com conta Google'}</span>
+              </button>
+              {onOpenAdmin && (
+                <button
+                  type="button"
+                  onClick={onOpenAdmin}
+                  title="Área Administrativa"
+                  aria-label="Área Administrativa"
+                  className="inline-flex items-center justify-center p-3 text-slate-600 hover:text-blue-900 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors cursor-pointer"
+                >
+                  <Lock className="w-5 h-5" />
+                </button>
+              )}
+            </div>
             <p className="text-xs text-slate-500 mt-2.5">
               Seus registros ficam salvos na nuvem e sincronizados apenas com a sua conta.
             </p>

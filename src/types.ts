@@ -5,7 +5,9 @@ export type PackageType = 'none' | 'individual' | 'kit';
 export type PaymentStatus = 'pending' | 'paid';
 export type TransactionType = 'income' | 'expense';
 export type PaymentMethod = 'Pix' | 'Dinheiro' | 'Cartão' | 'Transferência' | 'Boleto';
-export type ActiveView = 'overview' | 'schools' | 'finance' | 'settings';
+export type ActiveView = 'overview' | 'schools' | 'finance' | 'settings' | 'admin';
+export type UserAccessStatus = 'active' | 'pending' | 'blocked';
+export type AccessCodeStatus = 'active' | 'used' | 'revoked';
 
 export interface StudioProfile {
   id: string;
@@ -13,6 +15,30 @@ export interface StudioProfile {
   studioName: string;
   defaultIndividualPrice: number;
   defaultKitPrice: number;
+  email?: string;
+  displayName?: string;
+  photoURL?: string;
+  accessGranted?: boolean;
+  accessStatus?: UserAccessStatus;
+  accessCodeUsed?: string;
+  lastLoginAt?: Timestamp;
+  activatedAt?: Timestamp;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface AccessCode {
+  id: string;
+  code: string;
+  label: string;
+  status: AccessCodeStatus;
+  createdByUid: string;
+  createdByEmail: string;
+  usedByUid: string;
+  usedByEmail: string;
+  usedByName: string;
+  expiresAt?: Timestamp;
+  usedAt?: Timestamp;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
