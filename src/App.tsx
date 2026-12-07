@@ -172,9 +172,11 @@ function MainApp() {
   }
 
   const studioName =
-    profile?.studioName && profile.studioName !== 'FotoEscolar'
+    profile?.studioName &&
+    profile.studioName !== 'FotoEscolar' &&
+    profile.studioName !== 'LUMINA'
       ? profile.studioName
-      : 'LUMINA';
+      : 'MOMENTAI';
   const activeSchool = schools.find((s) => s.id === selectedSchoolId) ?? schools[0];
 
   const breadcrumb =
@@ -214,7 +216,7 @@ function MainApp() {
         <div className="px-5 py-4 border-b border-slate-200 flex items-center gap-3">
           <img
             src="/assets/aistudio/Emblema_Colorido_de_Abertura_Fotogr_fica_a372dcbd.png"
-            alt="Ícone LUMINA"
+            alt="Ícone MOMENTAI"
             referrerPolicy="no-referrer"
             className="w-10 h-10 object-contain shrink-0"
           />
@@ -282,7 +284,7 @@ function MainApp() {
               <div className="flex items-center gap-2.5 min-w-0">
                 <img
                   src="/assets/aistudio/Emblema_Colorido_de_Abertura_Fotogr_fica_a372dcbd.png"
-                  alt="Ícone LUMINA"
+                  alt="Ícone MOMENTAI"
                   referrerPolicy="no-referrer"
                   className="w-9 h-9 object-contain shrink-0"
                 />

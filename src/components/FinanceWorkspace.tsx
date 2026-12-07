@@ -81,9 +81,11 @@ export function FinanceWorkspace({
   externalNewTransactionSignal,
 }: FinanceWorkspaceProps) {
   const studioName =
-    profile?.studioName && profile.studioName !== 'FotoEscolar'
+    profile?.studioName &&
+    profile.studioName !== 'FotoEscolar' &&
+    profile.studioName !== 'LUMINA'
       ? profile.studioName
-      : 'LUMINA';
+      : 'MOMENTAI';
   const schoolMap = useMemo(() => new Map(schools.map((s) => [s.id, s])), [schools]);
 
   // Filters

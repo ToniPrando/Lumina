@@ -12,9 +12,11 @@ interface SettingsViewProps {
 
 export function SettingsView({ uid, profile }: SettingsViewProps) {
   const [studioName, setStudioName] = useState(
-    profile?.studioName && profile.studioName !== 'FotoEscolar'
+    profile?.studioName &&
+      profile.studioName !== 'FotoEscolar' &&
+      profile.studioName !== 'LUMINA'
       ? profile.studioName
-      : 'LUMINA'
+      : 'MOMENTAI'
   );
   const [defaultIndividualPrice, setDefaultIndividualPrice] = useState(
     String(profile?.defaultIndividualPrice ?? 45)
@@ -28,9 +30,11 @@ export function SettingsView({ uid, profile }: SettingsViewProps) {
   useEffect(() => {
     if (profile) {
       setStudioName(
-        profile.studioName && profile.studioName !== 'FotoEscolar'
+        profile.studioName &&
+          profile.studioName !== 'FotoEscolar' &&
+          profile.studioName !== 'LUMINA'
           ? profile.studioName
-          : 'LUMINA'
+          : 'MOMENTAI'
       );
       setDefaultIndividualPrice(String(profile.defaultIndividualPrice));
       setDefaultKitPrice(String(profile.defaultKitPrice));
@@ -39,7 +43,7 @@ export function SettingsView({ uid, profile }: SettingsViewProps) {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const safeName = clampText(studioName, 120) || 'LUMINA';
+    const safeName = clampText(studioName, 120) || 'MOMENTAI';
     const ind = clampAmount(parseFloat(defaultIndividualPrice) || 0);
     const kit = clampAmount(parseFloat(defaultKitPrice) || 0);
     setSaving(true);

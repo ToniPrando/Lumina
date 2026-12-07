@@ -103,8 +103,8 @@ export function LoginView({ initialError = '' }: LoginViewProps) {
     <div className="min-h-screen bg-slate-50 flex flex-col">
       <header className="flex items-center justify-between gap-8 px-6 lg:px-10 py-3.5 bg-white border-b border-slate-200">
         <img
-          src="/assets/aistudio/Logotipo_LUMINA_com__ris_Colorida_6dc116cd.png"
-          alt="LUMINA"
+          src="/assets/aistudio/Logotipo_Colorido_da_Momentai_66a6059b.png"
+          alt="MOMENTAI"
           referrerPolicy="no-referrer"
           className="h-9 sm:h-10 w-auto object-contain shrink-0"
         />
@@ -231,7 +231,7 @@ export function LoginView({ initialError = '' }: LoginViewProps) {
             {!imgFailed ? (
               <img
                 src="/src/assets/images/lumina_studio_hero_1796416126296.jpg"
-                alt="Mesa de trabalho de fotografia escolar com câmera e álbum aberto exibindo o emblema LUMINA"
+                alt="Mesa de trabalho de fotografia escolar com câmera e álbum aberto exibindo o emblema MOMENTAI"
                 referrerPolicy="no-referrer"
                 onError={() => setImgFailed(true)}
                 className="w-full h-72 lg:h-full object-cover"

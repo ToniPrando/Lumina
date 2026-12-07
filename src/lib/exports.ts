@@ -120,7 +120,7 @@ export function exportSchoolsAndStudentsExcel({
   ];
   XLSX.utils.book_append_sheet(wb, studentsSheet, 'Alunos e Fotos');
 
-  const safeStudio = studioName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 30) || 'LUMINA';
+  const safeStudio = studioName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 30) || 'MOMENTAI';
   XLSX.writeFile(wb, `${safeStudio}_Escolas_Alunos_${todayISO()}.xlsx`);
 }
 
@@ -209,7 +209,7 @@ export function exportSchoolsAndStudentsPdf({
     },
   });
 
-  const safeStudio = studioName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 30) || 'LUMINA';
+  const safeStudio = studioName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 30) || 'MOMENTAI';
   doc.save(`${safeStudio}_Escolas_Alunos_${todayISO()}.pdf`);
 }
 
@@ -442,7 +442,7 @@ export function exportFinanceExcel(params: FinanceExportParams): void {
   ];
   XLSX.utils.book_append_sheet(wb, schoolSheet, 'Por Escola');
 
-  const safeStudio = params.studioName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 30) || 'LUMINA';
+  const safeStudio = params.studioName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 30) || 'MOMENTAI';
   XLSX.writeFile(wb, `${safeStudio}_Financeiro_${todayISO()}.xlsx`);
 }
 
@@ -521,6 +521,6 @@ export function exportFinancePdf(params: FinanceExportParams): void {
   doc.setTextColor(15, 23, 42);
   doc.text(`Saldo Líquido Final: ${formatCurrency(netBalance)}`, 14, finalY + 10);
 
-  const safeStudio = params.studioName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 30) || 'LUMINA';
+  const safeStudio = params.studioName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 30) || 'MOMENTAI';
   doc.save(`${safeStudio}_Financeiro_${todayISO()}.pdf`);
 }

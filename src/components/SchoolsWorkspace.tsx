@@ -80,9 +80,11 @@ export function SchoolsWorkspace({
   externalCreateSchoolSignal,
 }: SchoolsWorkspaceProps) {
   const studioName =
-    profile?.studioName && profile.studioName !== 'FotoEscolar'
+    profile?.studioName &&
+    profile.studioName !== 'FotoEscolar' &&
+    profile.studioName !== 'LUMINA'
       ? profile.studioName
-      : 'LUMINA';
+      : 'MOMENTAI';
   const defaultIndividual = profile?.defaultIndividualPrice ?? 45;
   const defaultKit = profile?.defaultKitPrice ?? 120;
 
