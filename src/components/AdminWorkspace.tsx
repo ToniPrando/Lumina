@@ -33,7 +33,7 @@ import {
   isAdminEmail,
   isAdminUser,
 } from '../lib/access';
-import { clampText } from '../lib/format';
+import { clampText, toTimestampMillis } from '../lib/format';
 import type { AccessCode, StudioProfile, UserAccessStatus } from '../types';
 import { Modal } from './Modal';
 
@@ -104,8 +104,10 @@ export function AdminWorkspace({
         const items = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<StudioProfile, 'id'>) }))
           .sort((a, b) => {
-            const aTime = a.lastLoginAt?.toMillis?.() ?? a.createdAt?.toMillis?.() ?? 0;
-            const bTime = b.lastLoginAt?.toMillis?.() ?? b.createdAt?.toMillis?.() ?? 0;
+            const aTime =
+              toTimestampMillis(a.lastLoginAt) || toTimestampMillis(a.createdAt);
+            const bTime =
+              toTimestampMillis(b.lastLoginAt) || toTimestampMillis(b.createdAt);
             return bTime - aTime;
           });
         setUsersList(items);
@@ -120,8 +122,8 @@ export function AdminWorkspace({
         const items = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<AccessCode, 'id'>) }))
           .sort((a, b) => {
-            const aTime = a.createdAt?.toMillis?.() ?? 0;
-            const bTime = b.createdAt?.toMillis?.() ?? 0;
+            const aTime = toTimestampMillis(a.createdAt);
+            const bTime = toTimestampMillis(b.createdAt);
             return bTime - aTime;
           });
         setCodesList(items);
@@ -146,11 +148,10 @@ export function AdminWorkspace({
       else if (effectiveStatus === 'pending') pending += 1;
       else if (effectiveStatus === 'blocked') blocked += 1;
     }
-    const availableCodes = codesList.filter(
-      (c) =>
-        c.status === 'active' &&
-        (!c.expiresAt || c.expiresAt.toMillis() > Date.now())
-    ).length;
+    const availableCodes = codesList.filter((c) => {
+      const exp = toTimestampMillis(c.expiresAt);
+      return c.status === 'active' && (exp === 0 || exp > Date.now());
+    }).length;
     return {
       total: usersList.length,
       active,
@@ -665,11 +666,9 @@ export function AdminWorkspace({
                 </tr>
               ) : (
                 filteredCodes.map((c) => {
+                  const expMs = toTimestampMillis(c.expiresAt);
                   const isExpired =
-                    c.status === 'active' &&
-                    c.expiresAt &&
-                    typeof c.expiresAt.toMillis === 'function' &&
-                    c.expiresAt.toMillis() <= Date.now();
+                    c.status === 'active' && expMs > 0 && expMs <= Date.now();
                   const isBusy = busyCodeId === c.id;
 
                   return (

@@ -229,6 +229,7 @@ interface UnifiedFinanceRow {
   description: string;
   category: string;
   schoolName: string;
+  account: string;
   method: string;
   amount: number;
 }
@@ -273,6 +274,7 @@ function buildFinanceData({
   const rows: UnifiedFinanceRow[] = [];
 
   for (const group of studentRevenueBySchool) {
+    const schoolAccount = group.school.paymentAccount?.trim() || 'Caixa Principal';
     rows.push({
       date: group.school.sessionDate || todayISO(),
       type: 'Receita',
@@ -280,6 +282,7 @@ function buildFinanceData({
       description: `Pagamentos de alunos (${group.paidCount} pagos · ${group.kits} kits · ${group.individuals} individuais)`,
       category: 'Fotografia Escolar',
       schoolName: group.school.name,
+      account: schoolAccount,
       method: 'Consolidado',
       amount: group.total,
     });
@@ -291,6 +294,7 @@ function buildFinanceData({
         description: `Porcentagem destinada à escola (${group.sharePercent}%)`,
         category: 'Repasse da Escola',
         schoolName: group.school.name,
+        account: schoolAccount,
         method: 'Automático',
         amount: group.schoolShareAmount,
       });
@@ -307,6 +311,7 @@ function buildFinanceData({
       description: tx.description,
       category: tx.category,
       schoolName: school?.name ?? 'Geral do Estúdio',
+      account: tx.account?.trim() || 'Caixa Principal',
       method: tx.paymentMethod,
       amount: tx.amount,
     });
@@ -386,6 +391,7 @@ export function exportFinanceExcel(params: FinanceExportParams): void {
     Descrição: r.description,
     Categoria: r.category,
     Escola: r.schoolName,
+    Conta: r.account,
     'Forma de Pagamento': r.method,
     'Valor (R$)': r.type === 'Despesa' ? -r.amount : r.amount,
   }));
@@ -399,6 +405,7 @@ export function exportFinanceExcel(params: FinanceExportParams): void {
     { wch: 42 },
     { wch: 20 },
     { wch: 26 },
+    { wch: 22 },
     { wch: 18 },
     { wch: 16 },
   ];
@@ -487,19 +494,20 @@ export function exportFinancePdf(params: FinanceExportParams): void {
     r.description,
     r.category,
     r.schoolName,
+    r.account,
     r.type === 'Despesa' ? `- ${formatCurrency(r.amount)}` : formatCurrency(r.amount),
   ]);
 
   autoTable(doc, {
     startY: 43,
-    head: [['Data', 'Tipo', 'Descrição', 'Categoria', 'Escola', 'Valor']],
+    head: [['Data', 'Tipo', 'Descrição', 'Categoria', 'Escola', 'Conta', 'Valor']],
     body:
       bodyRows.length > 0
         ? bodyRows
-        : [['—', '—', 'Nenhum lançamento financeiro encontrado', '—', '—', 'R$ 0,00']],
+        : [['—', '—', 'Nenhum lançamento financeiro encontrado', '—', '—', '—', 'R$ 0,00']],
     styles: {
-      fontSize: 8.5,
-      cellPadding: 2.5,
+      fontSize: 8,
+      cellPadding: 2.2,
       textColor: [15, 23, 42],
     },
     headStyles: {
@@ -511,7 +519,7 @@ export function exportFinancePdf(params: FinanceExportParams): void {
       fillColor: [248, 250, 252],
     },
     columnStyles: {
-      5: { halign: 'right' },
+      6: { halign: 'right' },
     },
   });
 

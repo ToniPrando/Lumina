@@ -5,6 +5,7 @@ import {
   deleteDoc,
   doc,
   serverTimestamp,
+  setDoc,
   updateDoc,
 } from 'firebase/firestore';
 import {
@@ -35,6 +36,10 @@ import type {
   TransactionType,
 } from '../types';
 import { Modal } from './Modal';
+import {
+  DEFAULT_FINANCIAL_ACCOUNTS,
+  FinanceAnnualAnalytics,
+} from './FinanceAnnualAnalytics';
 
 interface FinanceWorkspaceProps {
   uid: string;
@@ -92,6 +97,28 @@ export function FinanceWorkspace({
   const [selectedMonth, setSelectedMonth] = useState<string>('all');
   const [selectedSchoolId, setSelectedSchoolId] = useState<string>('');
   const [typeFilter, setTypeFilter] = useState<'all' | TransactionType>('all');
+  const [selectedAccountFilter, setSelectedAccountFilter] = useState<string>('');
+
+  // Financial accounts (defaults + studio custom + any used on existing docs)
+  const customAccounts = useMemo(
+    () =>
+      (profile?.financialAccounts ?? [])
+        .map((a) => a.trim())
+        .filter((a) => a.length > 0 && !DEFAULT_FINANCIAL_ACCOUNTS.includes(a)),
+    [profile]
+  );
+
+  const accountsList = useMemo(() => {
+    const set = new Set<string>(DEFAULT_FINANCIAL_ACCOUNTS);
+    customAccounts.forEach((a) => set.add(a));
+    transactions.forEach((t) => {
+      if (t.account?.trim()) set.add(t.account.trim());
+    });
+    schools.forEach((s) => {
+      if (s.paymentAccount?.trim()) set.add(s.paymentAccount.trim());
+    });
+    return Array.from(set);
+  }, [customAccounts, transactions, schools]);
 
   // Available months from transactions and schools
   const availableMonths = useMemo(() => {
@@ -105,17 +132,28 @@ export function FinanceWorkspace({
     return Array.from(months).sort((a, b) => b.localeCompare(a));
   }, [transactions, schools]);
 
-  // Filter transactions & students by period / school
+  // Transactions filtered by period & school (before type/account filter)
+  const filteredPeriodTransactions = useMemo(() => {
+    return transactions.filter((t) => {
+      if (selectedSchoolId && t.schoolId !== selectedSchoolId) return false;
+      if (selectedMonth !== 'all' && !t.date.startsWith(selectedMonth)) return false;
+      return true;
+    });
+  }, [transactions, selectedSchoolId, selectedMonth]);
+
+  // Filter transactions for ledger table (period, school, type, account)
   const filteredTransactions = useMemo(() => {
-    return transactions
+    return filteredPeriodTransactions
       .filter((t) => {
-        if (selectedSchoolId && t.schoolId !== selectedSchoolId) return false;
-        if (selectedMonth !== 'all' && !t.date.startsWith(selectedMonth)) return false;
         if (typeFilter !== 'all' && t.type !== typeFilter) return false;
+        if (selectedAccountFilter) {
+          const txAcc = t.account?.trim() || DEFAULT_FINANCIAL_ACCOUNTS[0];
+          if (txAcc !== selectedAccountFilter) return false;
+        }
         return true;
       })
       .sort((a, b) => b.date.localeCompare(a.date));
-  }, [transactions, selectedSchoolId, selectedMonth, typeFilter]);
+  }, [filteredPeriodTransactions, typeFilter, selectedAccountFilter]);
 
   // Students matched to period/school filter (based on school's sessionDate when month filter is active)
   const filteredStudents = useMemo(() => {
@@ -206,6 +244,60 @@ export function FinanceWorkspace({
     shareTimersRef.current[school.id] = setTimeout(() => {
       void commitSchoolShare(school, nextRaw);
     }, 600);
+  }
+
+  async function handleSchoolAccountChange(school: School, nextAccount: string) {
+    const clean = clampText(nextAccount, 60) || DEFAULT_FINANCIAL_ACCOUNTS[0];
+    try {
+      await updateDoc(doc(db, 'schools', school.id), {
+        paymentAccount: clean,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `schools/${school.id}`);
+    }
+  }
+
+  async function handleAddAccount(name: string) {
+    const clean = clampText(name, 60);
+    if (!clean) return;
+    const nextList = Array.from(new Set([...customAccounts, clean])).slice(0, 20);
+    const ref = doc(db, 'users', uid);
+    try {
+      if (profile) {
+        await updateDoc(ref, {
+          financialAccounts: nextList,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(ref, {
+          ownerId: uid,
+          studioName,
+          defaultIndividualPrice: 45,
+          defaultKitPrice: 120,
+          financialAccounts: nextList,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
+    }
+  }
+
+  async function handleRemoveCustomAccount(name: string) {
+    const nextList = customAccounts.filter((a) => a !== name);
+    try {
+      await updateDoc(doc(db, 'users', uid), {
+        financialAccounts: nextList,
+        updatedAt: serverTimestamp(),
+      });
+      if (selectedAccountFilter === name) {
+        setSelectedAccountFilter('');
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
+    }
   }
 
   // Consolidated metrics
@@ -360,6 +452,7 @@ export function FinanceWorkspace({
     date: todayISO(),
     schoolId: '',
     paymentMethod: 'Pix' as PaymentMethod,
+    account: DEFAULT_FINANCIAL_ACCOUNTS[0],
     notes: '',
   });
 
@@ -382,6 +475,7 @@ export function FinanceWorkspace({
         date: tx.date,
         schoolId: tx.schoolId,
         paymentMethod: tx.paymentMethod,
+        account: tx.account?.trim() || DEFAULT_FINANCIAL_ACCOUNTS[0],
         notes: tx.notes,
       });
     } else {
@@ -394,6 +488,7 @@ export function FinanceWorkspace({
         date: todayISO(),
         schoolId: selectedSchoolId,
         paymentMethod: 'Pix',
+        account: selectedAccountFilter || DEFAULT_FINANCIAL_ACCOUNTS[0],
         notes: '',
       });
     }
@@ -436,6 +531,7 @@ export function FinanceWorkspace({
       date: txForm.date,
       schoolId: txForm.schoolId || '',
       paymentMethod: txForm.paymentMethod,
+      account: clampText(txForm.account, 60) || DEFAULT_FINANCIAL_ACCOUNTS[0],
       notes: clampText(txForm.notes, 300),
       updatedAt: serverTimestamp(),
     };
@@ -599,6 +695,20 @@ export function FinanceWorkspace({
             ))}
           </select>
 
+          <select
+            aria-label="Filtrar por conta"
+            value={selectedAccountFilter}
+            onChange={(e) => setSelectedAccountFilter(e.target.value)}
+            className="px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800"
+          >
+            <option value="">Todas as contas</option>
+            {accountsList.map((acc) => (
+              <option key={acc} value={acc}>
+                {acc}
+              </option>
+            ))}
+          </select>
+
           <div className="inline-flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded-lg">
             <button
               type="button"
@@ -689,6 +799,24 @@ export function FinanceWorkspace({
           </button>
         </div>
       </section>
+
+      {/* Annual Monthly Progress Charts, Statistics & Accounts */}
+      <FinanceAnnualAnalytics
+        schools={schools}
+        students={students}
+        transactions={transactions}
+        accounts={accountsList}
+        customAccounts={customAccounts}
+        selectedSchoolId={selectedSchoolId}
+        selectedAccountFilter={selectedAccountFilter}
+        onSelectAccountFilter={setSelectedAccountFilter}
+        onAddAccount={handleAddAccount}
+        onRemoveCustomAccount={handleRemoveCustomAccount}
+        getEffectiveSharePercent={getEffectiveSharePercent}
+        periodLabel={periodLabel}
+        filteredStudents={filteredStudents}
+        filteredPeriodTransactions={filteredPeriodTransactions}
+      />
 
       {/* Visual Balance & Categories */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -785,6 +913,7 @@ export function FinanceWorkspace({
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
                     <th className="py-2.5 px-4">Escola</th>
+                    <th className="py-2.5 px-2.5">Conta</th>
                     <th className="py-2.5 px-2.5 text-right">Pagos</th>
                     <th className="py-2.5 px-2.5 text-right">Recebido</th>
                     <th className="py-2.5 px-2.5 text-right">% Escola</th>
@@ -797,6 +926,8 @@ export function FinanceWorkspace({
                     const inputVal =
                       shareDrafts[item.school.id] ??
                       String(item.school.schoolSharePercent ?? 0);
+                    const schoolAccountVal =
+                      item.school.paymentAccount?.trim() || DEFAULT_FINANCIAL_ACCOUNTS[0];
                     return (
                       <tr key={item.school.id} className="hover:bg-slate-50">
                         <td className="py-2.5 px-4">
@@ -804,6 +935,22 @@ export function FinanceWorkspace({
                           <div className="text-slate-500">
                             {item.kitsCount} kits · {item.individualCount} individuais
                           </div>
+                        </td>
+                        <td className="py-2.5 px-2.5 whitespace-nowrap">
+                          <select
+                            aria-label={`Conta de recebimento da escola ${item.school.name}`}
+                            value={schoolAccountVal}
+                            onChange={(e) =>
+                              void handleSchoolAccountChange(item.school, e.target.value)
+                            }
+                            className="max-w-[155px] px-2 py-1 text-xs border border-slate-200 rounded-md bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-800/20 focus:border-blue-800"
+                          >
+                            {accountsList.map((acc) => (
+                              <option key={acc} value={acc}>
+                                {acc}
+                              </option>
+                            ))}
+                          </select>
                         </td>
                         <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-slate-700">
                           {item.paidCount}
@@ -864,6 +1011,7 @@ export function FinanceWorkspace({
                   <tfoot>
                     <tr className="border-t border-slate-200 bg-slate-50/70 text-xs font-semibold">
                       <td className="py-2.5 px-4 text-slate-700">Total das Escolas</td>
+                      <td className="py-2.5 px-2.5" />
                       <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-slate-800">
                         {schoolBreakdown.reduce((sum, i) => sum + i.paidCount, 0)}
                       </td>
@@ -941,6 +1089,7 @@ export function FinanceWorkspace({
                   <th className="py-2.5 px-3">Descrição</th>
                   <th className="py-2.5 px-3">Categoria</th>
                   <th className="py-2.5 px-3">Escola</th>
+                  <th className="py-2.5 px-3">Conta</th>
                   <th className="py-2.5 px-3">Pagamento</th>
                   <th className="py-2.5 px-3 text-right">Valor</th>
                   <th className="py-2.5 px-5 text-right">Ações</th>
@@ -950,6 +1099,7 @@ export function FinanceWorkspace({
                 {filteredTransactions.map((tx) => {
                   const sch = tx.schoolId ? schoolMap.get(tx.schoolId) : undefined;
                   const isIncome = tx.type === 'income';
+                  const txAccount = tx.account?.trim() || DEFAULT_FINANCIAL_ACCOUNTS[0];
                   return (
                     <tr key={tx.id} className="hover:bg-slate-50 transition-colors">
                       <td className="py-3 px-5 font-mono text-xs tabular-nums text-slate-600 whitespace-nowrap">
@@ -978,6 +1128,9 @@ export function FinanceWorkspace({
                       <td className="py-3 px-3 text-xs text-slate-600">{tx.category}</td>
                       <td className="py-3 px-3 text-xs text-slate-600">
                         {sch?.name ?? 'Geral do Estúdio'}
+                      </td>
+                      <td className="py-3 px-3 text-xs font-medium text-slate-700 whitespace-nowrap">
+                        {txAccount}
                       </td>
                       <td className="py-3 px-3 text-xs text-slate-600 whitespace-nowrap">
                         {tx.paymentMethod}
@@ -1117,7 +1270,7 @@ export function FinanceWorkspace({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">Data *</label>
               <input
@@ -1128,6 +1281,25 @@ export function FinanceWorkspace({
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
               />
             </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Conta Contabilizada
+              </label>
+              <select
+                value={txForm.account}
+                onChange={(e) => setTxForm((p) => ({ ...p, account: e.target.value }))}
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+              >
+                {accountsList.map((acc) => (
+                  <option key={acc} value={acc}>
+                    {acc}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 Forma de Pagamento

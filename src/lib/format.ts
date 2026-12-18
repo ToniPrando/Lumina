@@ -69,3 +69,35 @@ export function packageLabel(pkg: 'none' | 'individual' | 'kit'): string {
 export function paymentLabel(status: 'pending' | 'paid'): string {
   return status === 'paid' ? 'Pago' : 'Não pago';
 }
+
+export function toTimestampDate(ts?: { toDate?: () => Date } | string | null): Date | null {
+  if (!ts) return null;
+  if (typeof ts === 'string') {
+    const parsed = new Date(ts);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+  if (typeof ts.toDate === 'function') {
+    return ts.toDate();
+  }
+  return null;
+}
+
+export function toTimestampMillis(ts?: { toMillis?: () => number; toDate?: () => Date } | string | null): number {
+  if (!ts) return 0;
+  if (typeof ts === 'string') {
+    const ms = Date.parse(ts);
+    return Number.isFinite(ms) ? ms : 0;
+  }
+  if (typeof ts.toMillis === 'function') {
+    return ts.toMillis();
+  }
+  if (typeof ts.toDate === 'function') {
+    return ts.toDate().getTime();
+  }
+  return 0;
+}
+
+export function toTimestampIso(ts?: { toDate?: () => Date } | string | null): string | null {
+  const dt = toTimestampDate(ts);
+  return dt ? dt.toISOString() : null;
+}

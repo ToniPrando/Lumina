@@ -55,6 +55,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'ownerId', 'studioName', 'defaultIndividualPrice', 'defaultKitPrice',
+          'financialAccounts',
           'email', 'displayName', 'photoURL',
           'accessGranted', 'accessStatus', 'accessCodeUsed',
           'lastLoginAt', 'activatedAt', 'createdAt', 'updatedAt'
@@ -63,6 +64,7 @@ service cloud.firestore {
         && data.studioName is string && data.studioName.size() >= 1 && data.studioName.size() <= 120
         && data.defaultIndividualPrice is number && data.defaultIndividualPrice >= 0 && data.defaultIndividualPrice <= 100000
         && data.defaultKitPrice is number && data.defaultKitPrice >= 0 && data.defaultKitPrice <= 100000
+        && (!('financialAccounts' in data) || (data.financialAccounts is list && data.financialAccounts.size() <= 20))
         && (!('email' in data) || (data.email is string && data.email.size() <= 160))
         && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
         && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
@@ -106,7 +108,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'ownerId', 'name', 'city', 'contactName', 'contactPhone',
-          'individualPrice', 'kitPrice', 'sessionDate', 'schoolSharePercent', 'notes', 'createdAt', 'updatedAt'
+          'individualPrice', 'kitPrice', 'sessionDate', 'schoolSharePercent', 'paymentAccount', 'notes', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId) && data.ownerId == request.auth.uid
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
@@ -117,6 +119,7 @@ service cloud.firestore {
         && data.kitPrice is number && data.kitPrice >= 0 && data.kitPrice <= 100000
         && isValidOptionalDateString(data.sessionDate)
         && (!('schoolSharePercent' in data) || (data.schoolSharePercent is number && data.schoolSharePercent >= 0 && data.schoolSharePercent <= 100))
+        && (!('paymentAccount' in data) || (data.paymentAccount is string && data.paymentAccount.size() <= 60))
         && data.notes is string && data.notes.size() <= 500
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -170,7 +173,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'ownerId', 'type', 'description', 'category', 'amount', 'date',
-          'schoolId', 'paymentMethod', 'notes', 'createdAt', 'updatedAt'
+          'schoolId', 'paymentMethod', 'account', 'notes', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId) && data.ownerId == request.auth.uid
         && data.type in ['income', 'expense']
@@ -180,6 +183,7 @@ service cloud.firestore {
         && isValidDateString(data.date)
         && data.schoolId is string && (data.schoolId.size() == 0 || isValidId(data.schoolId))
         && data.paymentMethod in ['Pix', 'Dinheiro', 'Cartão', 'Transferência', 'Boleto']
+        && (!('account' in data) || (data.account is string && data.account.size() <= 60))
         && data.notes is string && data.notes.size() <= 300
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -231,7 +235,7 @@ service cloud.firestore {
           (
             isAdmin()
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'studioName', 'defaultIndividualPrice', 'defaultKitPrice',
+              'studioName', 'defaultIndividualPrice', 'defaultKitPrice', 'financialAccounts',
               'email', 'displayName', 'photoURL',
               'accessGranted', 'accessStatus', 'accessCodeUsed',
               'lastLoginAt', 'activatedAt', 'updatedAt'
@@ -242,7 +246,7 @@ service cloud.firestore {
             userId == request.auth.uid
             && existing().ownerId == request.auth.uid
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'studioName', 'defaultIndividualPrice', 'defaultKitPrice',
+              'studioName', 'defaultIndividualPrice', 'defaultKitPrice', 'financialAccounts',
               'email', 'displayName', 'photoURL', 'lastLoginAt', 'updatedAt'
             ])
           ) ||
@@ -352,10 +356,12 @@ service cloud.firestore {
         && (
           // Action: Update school percentage share directly from Finance
           incoming().diff(existing()).affectedKeys().hasOnly(['schoolSharePercent', 'updatedAt']) ||
+          // Action: Update school payment account directly from Finance
+          incoming().diff(existing()).affectedKeys().hasOnly(['paymentAccount', 'updatedAt']) ||
           // Action: Full school edit
           incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'city', 'contactName', 'contactPhone',
-            'individualPrice', 'kitPrice', 'sessionDate', 'schoolSharePercent', 'notes', 'updatedAt'
+            'individualPrice', 'kitPrice', 'sessionDate', 'schoolSharePercent', 'paymentAccount', 'notes', 'updatedAt'
           ])
         );
       allow delete: if isValidId(schoolId) && isOwner(existing().ownerId);
@@ -449,7 +455,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'type', 'description', 'category', 'amount', 'date', 'schoolId', 'paymentMethod', 'notes', 'updatedAt'
+          'type', 'description', 'category', 'amount', 'date', 'schoolId', 'paymentMethod', 'account', 'notes', 'updatedAt'
         ])
         && (
           incoming().schoolId.size() == 0 || (

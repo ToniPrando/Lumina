@@ -22,6 +22,14 @@
         "defaultKitPrice": {
           "type": "number"
         },
+        "financialAccounts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "description": "Lista de contas financeiras cadastradas pelo estúdio."
+        },
         "email": {
           "type": "string",
           "maxLength": 160
@@ -107,6 +115,11 @@
         "schoolSharePercent": {
           "type": "number",
           "description": "Porcentagem da receita dos alunos que fica para a escola (0 a 100)."
+        },
+        "paymentAccount": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Conta financeira onde as entradas e repasses da escola são contabilizados."
         },
         "notes": {
           "type": "string",
@@ -290,6 +303,11 @@
         "paymentMethod": {
           "type": "string",
           "enum": ["Pix", "Dinheiro", "Cartão", "Transferência", "Boleto"]
+        },
+        "account": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Conta financeira onde a entrada ou saída foi contabilizada."
         },
         "notes": {
           "type": "string",

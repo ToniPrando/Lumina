@@ -15,6 +15,7 @@ export interface StudioProfile {
   studioName: string;
   defaultIndividualPrice: number;
   defaultKitPrice: number;
+  financialAccounts?: string[];
   email?: string;
   displayName?: string;
   photoURL?: string;
@@ -54,6 +55,7 @@ export interface School {
   kitPrice: number;
   sessionDate: string;
   schoolSharePercent?: number;
+  paymentAccount?: string;
   notes: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
@@ -98,6 +100,7 @@ export interface Transaction {
   date: string;
   schoolId: string;
   paymentMethod: PaymentMethod;
+  account?: string;
   notes: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
